@@ -1,0 +1,335 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>3D Recursive Town Video Generator</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body {
+      background: #111;
+      color: #fff;
+      font-family: 'Arial Black', Impact, sans-serif;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      height: 100vh;
+      overflow: hidden;
+    }
+    #video-container {
+      position: relative;
+      width: 360px;
+      height: 640px; /* 9:16 Reels/Shorts Ratio */
+      border: 3px solid #333;
+      border-radius: 16px;
+      overflow: hidden;
+      box-shadow: 0 20px 50px rgba(0,0,0,0.8);
+      background: #38a3ff;
+    }
+    canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+    }
+    #subtitle-box {
+      position: absolute;
+      bottom: 110px;
+      left: 50%;
+      transform: translateX(-50%);
+      width: 90%;
+      text-align: center;
+      pointer-events: none;
+      z-index: 10;
+    }
+    .caption-text {
+      display: inline-block;
+      font-size: 28px;
+      line-height: 1.2;
+      color: #ffde00;
+      text-transform: uppercase;
+      text-shadow: 
+        -2px -2px 0 #000,  
+         2px -2px 0 #000,
+        -2px  2px 0 #000,
+         2px  2px 0 #000,
+         0px  4px 8px rgba(0,0,0,0.9);
+      animation: popIn 0.2s ease-out;
+    }
+    @keyframes popIn {
+      0% { transform: scale(0.7); opacity: 0; }
+      100% { transform: scale(1); opacity: 1; }
+    }
+    #controls {
+      margin-top: 15px;
+      display: flex;
+      gap: 10px;
+    }
+    button {
+      padding: 10px 18px;
+      font-size: 14px;
+      font-weight: bold;
+      border: none;
+      border-radius: 8px;
+      cursor: pointer;
+      background: #ffde00;
+      color: #000;
+      transition: 0.2s;
+    }
+    button:hover { background: #ffc400; }
+    button.record { background: #ff3b30; color: #fff; }
+  </style>
+
+  <!-- Free GitHub Libraries via CDN (Three.js & GSAP) -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.2/gsap.min.js"></script>
+</head>
+<body>
+
+  <div id="video-container">
+    <div id="subtitle-box">
+      <span id="caption" class="caption-text">IN THIS TOWN...</span>
+    </div>
+  </div>
+
+  <div id="controls">
+    <button onclick="startStory()">▶ Play Story + Voice</button>
+    <button class="record" id="recBtn" onclick="toggleRecord()">⏺ Record Video</button>
+  </div>
+
+  <script>
+    // 1. Setup Three.js Scene (9:16 Vertical Video)
+    const container = document.getElementById('video-container');
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x4db8ff); // Bright Cartoon Sky
+    scene.fog = new THREE.FogExp2(0x4db8ff, 0.015);
+
+    const camera = new THREE.PerspectiveCamera(60, 360 / 640, 0.01, 1000);
+    camera.position.set(0, 8, 16);
+    camera.lookAt(0, 1, 0);
+
+    const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+    renderer.setSize(360, 640);
+    renderer.shadowMap.enabled = true;
+    container.insertBefore(renderer.domElement, container.firstChild);
+
+    // Lighting
+    const ambientLight = new THREE.AmbientLight(0xffffff, 0.7);
+    scene.add(ambientLight);
+
+    const dirLight = new THREE.DirectionalLight(0xffffff, 0.8);
+    dirLight.position.set(10, 20, 10);
+    dirLight.castShadow = true;
+    scene.add(dirLight);
+
+    // Function to build a Blocky Roblox-style Town + Character + Mini Table
+    function createTownLayer(scaleFactor) {
+      const group = new THREE.Group();
+      group.scale.set(scaleFactor, scaleFactor, scaleFactor);
+
+      // Green Grass Base
+      const grass = new THREE.Mesh(
+        new THREE.BoxGeometry(20, 0.5, 20),
+        new THREE.MeshLambertMaterial({ color: 0x4cd137 })
+      );
+      grass.position.y = -0.25;
+      group.add(grass);
+
+      // Road & Crosswalk
+      const road = new THREE.Mesh(
+        new THREE.BoxGeometry(20, 0.52, 4),
+        new THREE.MeshLambertMaterial({ color: 0x2f3640 })
+      );
+      road.position.set(0, -0.24, 3);
+      group.add(road);
+
+      // Red Roof Center House (Main House)
+      const houseBody = new THREE.Mesh(
+        new THREE.BoxGeometry(4, 3, 3.5),
+        new THREE.MeshLambertMaterial({ color: 0xf5f6fa })
+      );
+      houseBody.position.set(0, 1.5, -2);
+      group.add(houseBody);
+
+      const roof = new THREE.Mesh(
+        new THREE.ConeGeometry(3.2, 2, 4),
+        new THREE.MeshLambertMaterial({ color: 0xe84118 })
+      );
+      roof.position.set(0, 4, -2);
+      roof.rotation.y = Math.PI / 4;
+      group.add(roof);
+
+      // Left Blue House
+      const leftHouse = new THREE.Mesh(
+        new THREE.BoxGeometry(3.5, 2.5, 3),
+        new THREE.MeshLambertMaterial({ color: 0x00a8ff })
+      );
+      leftHouse.position.set(-5.5, 1.25, -2);
+      group.add(leftHouse);
+
+      // Right Yellow House
+      const rightHouse = new THREE.Mesh(
+        new THREE.BoxGeometry(3.5, 2.5, 3),
+        new THREE.MeshLambertMaterial({ color: 0xfbc531 })
+      );
+      rightHouse.position.set(5.5, 1.25, -2);
+      group.add(rightHouse);
+
+      // Blocky Character ("Ben") standing in front
+      const charGroup = new THREE.Group();
+      const torso = new THREE.Mesh(
+        new THREE.BoxGeometry(0.8, 1, 0.5),
+        new THREE.MeshLambertMaterial({ color: 0x0097e6 })
+      );
+      torso.position.y = 1.1;
+      const head = new THREE.Mesh(
+        new THREE.BoxGeometry(0.6, 0.6, 0.6),
+        new THREE.MeshLambertMaterial({ color: 0xffcccc })
+      );
+      head.position.y = 1.95;
+      const cap = new THREE.Mesh(
+        new THREE.BoxGeometry(0.65, 0.25, 0.7),
+        new THREE.MeshLambertMaterial({ color: 0xe84118 })
+      );
+      cap.position.set(0, 2.3, 0.05);
+      charGroup.add(torso, head, cap);
+      charGroup.position.set(1.5, 0, 1);
+      group.add(charGroup);
+
+      // Basement Table in Front of House with Tiny Town on it
+      const table = new THREE.Mesh(
+        new THREE.BoxGeometry(2.2, 0.2, 2.2),
+        new THREE.MeshLambertMaterial({ color: 0x8c7ae6 })
+      );
+      table.position.set(0, 0.8, 1);
+      group.add(table);
+
+      return group;
+    }
+
+    // Create Recursive Layers (Town inside Town inside Town)
+    const rootWorld = new THREE.Group();
+    scene.add(rootWorld);
+
+    const layers = [];
+    const numLayers = 5;
+    for (let i = 0; i < numLayers; i++) {
+      const scale = Math.pow(0.11, i);
+      const town = createTownLayer(scale);
+      // Align next town on top of the previous town's table
+      if (i > 0) {
+        let offsetZ = 0;
+        let offsetY = 0;
+        for (let j = 0; j < i; j++) {
+          offsetY += 0.9 * Math.pow(0.11, j);
+          offsetZ += 1.0 * Math.pow(0.11, j);
+        }
+        town.position.set(0, offsetY, offsetZ);
+      }
+      rootWorld.add(town);
+      layers.push(town);
+    }
+
+    // Story Script & Subtitles
+    const scriptLines = [
+      { text: "IN THIS TOWN...", time: 0 },
+      { text: "THERE'S A TINY TOWN...", time: 2000 },
+      { text: "AND IN THAT TOWN...", time: 4000 },
+      { text: "THERE'S ANOTHER TOWN!", time: 6000 },
+      { text: "MY NAME IS BEN!", time: 8000 },
+      { text: "EVERYONE HAS A TOWN", time: 10000 },
+      { text: "IN THEIR BASEMENT!", time: 12000 },
+      { text: "IF I SNEEZE...", time: 14000 },
+      { text: "THEY GET A HURRICANE!", time: 16000 }
+    ];
+
+    const captionEl = document.getElementById('caption');
+    let zoomSpeed = 0.015;
+    let isPlaying = false;
+
+    function updateCaption(txt) {
+      captionEl.innerText = txt;
+      captionEl.style.animation = 'none';
+      captionEl.offsetHeight; // trigger reflow
+      captionEl.style.animation = 'popIn 0.2s ease-out';
+    }
+
+    function startStory() {
+      isPlaying = true;
+      // Voiceover using built-in Browser Speech Synthesis
+      if ('speechSynthesis' in window) {
+        window.speechSynthesis.cancel();
+        const fullText = scriptLines.map(s => s.text).join(' ');
+        const utterance = new SpeechSynthesisUtterance(fullText);
+        utterance.rate = 1.05;
+        utterance.pitch = 1.1;
+        window.speechSynthesis.speak(utterance);
+      }
+
+      scriptLines.forEach(line => {
+        setTimeout(() => {
+          updateCaption(line.text);
+        }, line.time);
+      });
+    }
+
+    // Infinite Recursive Zoom Loop
+    let scaleMultiplier = 1;
+    function animate() {
+      requestAnimationFrame(animate);
+
+      // Continuous infinite zoom into the miniature town on the table
+      scaleMultiplier *= 1.012;
+      if (scaleMultiplier >= (1 / 0.11)) {
+        scaleMultiplier = 1; // Seamless infinite loop reset!
+      }
+
+      rootWorld.scale.set(scaleMultiplier, scaleMultiplier, scaleMultiplier);
+      rootWorld.position.set(
+        0,
+        -0.9 * (scaleMultiplier - 1) * 1.12,
+        -1.0 * (scaleMultiplier - 1) * 1.12
+      );
+
+      renderer.render(scene, camera);
+    }
+    animate();
+
+    // 3. Built-in Video Recorder (Downloads .webm video directly)
+    let mediaRecorder;
+    let recordedChunks = [];
+    let isRecording = false;
+
+    function toggleRecord() {
+      const btn = document.getElementById('recBtn');
+      if (!isRecording) {
+        recordedChunks = [];
+        const stream = renderer.domElement.captureStream(30); // 30 FPS
+        mediaRecorder = new MediaRecorder(stream, { mimeType: 'video/webm' });
+
+        mediaRecorder.ondataavailable = e => {
+          if (e.data.size > 0) recordedChunks.push(e.data);
+        };
+
+        mediaRecorder.onstop = () => {
+          const blob = new Blob(recordedChunks, { type: 'video/webm' });
+          const url = URL.createObjectURL(blob);
+          const a = document.createElement('a');
+          a.href = url;
+          a.download = 'recursive_town_video.webm';
+          a.click();
+        };
+
+        mediaRecorder.start();
+        startStory();
+        isRecording = true;
+        btn.innerText = "⏹ Stop & Save Video";
+      } else {
+        mediaRecorder.stop();
+        isRecording = false;
+        btn.innerText = "⏺ Record Video";
+      }
+    }
+  </script>
+</body>
+</html>
